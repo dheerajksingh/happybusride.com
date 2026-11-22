@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "allow": ["Bash(npx tsc --noEmit)", "Bash(npm run lint)"],
+    "ask": ["Bash(git push *)"],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.local)",
+      "Read(./secrets/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_input.file_path // \"\"'); case \"$f\" in prisma/migrations/*|*/prisma/migrations/*) echo 'Applied migrations are immutable in this project — create a new migration instead of editing an existing one.' 1>&2; exit 2 ;; esac"
+          }
+        ]
+      }
+    ]
+  }
+}
