@@ -4,7 +4,20 @@ import { addDays, startOfDay } from "date-fns";
 
 const prisma = new PrismaClient();
 
+function assertSeedTargetIsSafe() {
+  const dbUrl = process.env.DATABASE_URL ?? "";
+  const allowed = /\/(happybusride_dev|happybusride_staging)(\?|$)/;
+  if (!allowed.test(dbUrl) && !process.env.SEED_FORCE) {
+    console.error(
+      `Refusing to seed: DATABASE_URL doesn't look like dev or staging (${dbUrl.replace(/:[^:@]+@/, ":***@")}).\n` +
+        `If this is intentional, re-run with SEED_FORCE=1.`
+    );
+    process.exit(1);
+  }
+}
+
 async function main() {
+  assertSeedTargetIsSafe();
   console.log("🌱 Seeding database...");
 
   // 1. Admin user

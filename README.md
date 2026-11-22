@@ -46,6 +46,20 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ---
 
+## Environments
+
+Three git branches, each mapped to its own AWS Amplify deployment and its own logical database on the shared RDS instance:
+
+| Branch    | Environment | Deploys          |
+|-----------|-------------|------------------|
+| `develop` | Dev         | Automatically on push |
+| `main`    | Staging     | Automatically on push |
+| `prod`    | Production  | **Only** via the `/deploy-prod` skill — a push to `main` never reaches production on its own |
+
+Feature branches merge into `develop`, which merges into `main` for staging soak, which is promoted to `prod` deliberately when ready.
+
+---
+
 ## City Data & Cache Management
 
 Cities (used for origin/destination search) are **not hardcoded in the seed**. They are loaded from a CSV file via the admin portal and stored in:
