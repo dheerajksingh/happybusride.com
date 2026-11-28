@@ -40,18 +40,22 @@ export default function SeatSelectionPage({ params }: { params: Promise<{ schedu
   const [lockExpiry, setLockExpiry] = useState<Date | null>(null);
   const [countdown, setCountdown] = useState<number>(0);
 
+  const loadSeats = useCallback(async () => {
+    const qs = new URLSearchParams({ date, ...(from ? { from } : {}), ...(to ? { to } : {}) });
+    const res = await fetch(`/api/schedules/${scheduleId}/seats?${qs}`);
+    if (res.ok) {
+      const d = await res.json();
+      setData(d);
+    }
+  }, [scheduleId, date, from, to]);
+
   useEffect(() => {
-    async function load() {
-      const qs = new URLSearchParams({ date, ...(from ? { from } : {}), ...(to ? { to } : {}) });
-      const res = await fetch(`/api/schedules/${scheduleId}/seats?${qs}`);
-      if (res.ok) {
-        const d = await res.json();
-        setData(d);
-      }
+    async function initialLoad() {
+      await loadSeats();
       setLoading(false);
     }
-    if (scheduleId && date) load();
-  }, [scheduleId, date, from, to]);
+    if (scheduleId && date) initialLoad();
+  }, [scheduleId, date, from, to, loadSeats]);
 
   // Countdown timer for seat lock
   useEffect(() => {
@@ -98,6 +102,11 @@ export default function SeatSelectionPage({ params }: { params: Promise<{ schedu
 
     if (!res.ok) {
       alert(json.error ?? "Could not lock seats. Please try again.");
+      // Someone else won the race for (at least) one of these seats — clear
+      // the stale selection and refresh so the seat map reflects who actually
+      // holds what now, instead of still showing a failed pick as selected.
+      setSelected([]);
+      await loadSeats();
       return;
     }
 

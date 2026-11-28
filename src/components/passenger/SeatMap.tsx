@@ -31,7 +31,11 @@ interface SeatMapProps {
 function getSeatColor(seat: Seat, selected: boolean, isMyLock: boolean): string {
   if (selected) return "bg-blue-600 text-white border-blue-600";
   if (seat.status === "BOOKED") return "bg-gray-300 text-gray-500 cursor-not-allowed border-gray-300";
-  if (seat.status === "LOCKED" && !isMyLock) return "bg-yellow-200 text-yellow-700 cursor-not-allowed border-yellow-300";
+  // A seat held by someone else is only a temporary (5-min) hold, not a sale —
+  // show it as contested, but still selectable. Whether the hold still wins
+  // is decided by the backend's atomic check when this user tries to lock it,
+  // not by disabling the button here.
+  if (seat.status === "LOCKED" && !isMyLock) return "bg-yellow-200 text-yellow-700 hover:bg-yellow-300 cursor-pointer";
   return "bg-green-100 text-green-700 border-green-400 hover:bg-green-200 cursor-pointer";
 }
 
@@ -82,7 +86,7 @@ export function SeatMap({ seats, layoutConfig, selectedIds, onToggle, currentUse
           <span className="inline-block h-4 w-4 rounded border border-gray-300 bg-gray-300" /> Booked
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="inline-block h-4 w-4 rounded border border-yellow-300 bg-yellow-200" /> Reserved
+          <span className="inline-block h-4 w-4 rounded border border-yellow-300 bg-yellow-200" /> Held by another user — may still be available, try it
         </span>
       </div>
 
@@ -115,7 +119,10 @@ export function SeatMap({ seats, layoutConfig, selectedIds, onToggle, currentUse
 
                 const isSelected = selectedIds.includes(seat.id);
                 const isMyLock = seat.status === "LOCKED" && seat.lockedBy?.userId === currentUserId;
-                const canSelect = seat.status === "AVAILABLE" || isMyLock || isSelected;
+                // Only a confirmed booking is a hard block. A LOCKED seat is someone
+                // else's temporary hold — let the user try for it; the backend's
+                // atomic lock check (not this button) decides who actually gets it.
+                const canSelect = seat.status !== "BOOKED" || isSelected;
                 const colorClass = getSeatColor(seat, isSelected, isMyLock);
 
                 return (
