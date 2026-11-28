@@ -8,7 +8,7 @@ Full-featured bus booking platform built with Next.js 16, TypeScript, PostgreSQL
 
 - Node.js 20+
 - PostgreSQL 16 (`brew services start postgresql@16`)
-- An [Upstash Redis](https://console.upstash.com) account (free tier is sufficient)
+- A Redis instance (local `redis-server`, AWS ElastiCache, or any other direct TCP Redis)
 
 ### Environment variables
 
@@ -18,8 +18,7 @@ Create a `.env` file at the project root:
 DATABASE_URL="postgresql://<user>@localhost:5432/happybusride"
 OTP_DEV_CODE="123456"
 
-UPSTASH_REDIS_REST_URL="https://<your-instance>.upstash.io"
-UPSTASH_REDIS_REST_TOKEN="<your-token>"
+REDIS_URL="redis://localhost:6379"
 
 AUTH_SECRET="<random-32-char-string>"
 ```
@@ -65,7 +64,7 @@ Feature branches merge into `develop`, which merges into `main` for staging soak
 Cities (used for origin/destination search) are **not hardcoded in the seed**. They are loaded from a CSV file via the admin portal and stored in:
 
 1. **PostgreSQL** — persisted in the `cities` table (upserted by `name + state` pair)
-2. **Upstash Redis** — cached under key `cities` for fast autocomplete lookups (API-first, DB fallback)
+2. **Redis** — cached under key `cities` for fast autocomplete lookups (API-first, DB fallback)
 
 ### How to upload cities
 
@@ -161,7 +160,7 @@ src/
   lib/
     prisma.ts        # Prisma singleton (PrismaPg adapter)
     auth.ts          # NextAuth v5 config
-    redis.ts         # Upstash Redis client singleton
+    redis.ts         # Redis (ioredis) client singleton
     cache.ts         # Generic cache helpers (cacheGet/Set/Del/Keys)
     mobile-auth.ts   # Bearer token verifier for mobile app
   middleware.ts      # Role-based route guards

@@ -24,7 +24,8 @@ export async function cacheGet<T>(key: string): Promise<T | null> {
   try {
     const redis = getRedis();
     if (!redis) return null;
-    return (await redis.get<T>(dataKey(key))) ?? null;
+    const raw = await redis.get(dataKey(key));
+    return raw !== null ? (JSON.parse(raw) as T) : null;
   } catch {
     return null;
   }
@@ -40,10 +41,11 @@ export async function cacheSet<T>(
   try {
     const redis = getRedis();
     if (!redis) return;
-    const opts = ttlSeconds ? { ex: ttlSeconds } : undefined;
+    const dataStr = JSON.stringify(data);
+    const metaStr = JSON.stringify({ ...meta, uploadedAt: new Date().toISOString() } satisfies CacheMeta);
     await Promise.all([
-      redis.set(dataKey(key), data, opts),
-      redis.set(metaKey(key), { ...meta, uploadedAt: new Date().toISOString() } satisfies CacheMeta),
+      ttlSeconds ? redis.set(dataKey(key), dataStr, "EX", ttlSeconds) : redis.set(dataKey(key), dataStr),
+      redis.set(metaKey(key), metaStr),
     ]);
   } catch {
     // Redis unavailable — continue without caching
@@ -80,7 +82,8 @@ export async function cacheGetMeta(key: string): Promise<CacheMeta | null> {
   try {
     const redis = getRedis();
     if (!redis) return null;
-    return redis.get<CacheMeta>(metaKey(key));
+    const raw = await redis.get(metaKey(key));
+    return raw !== null ? (JSON.parse(raw) as CacheMeta) : null;
   } catch {
     return null;
   }

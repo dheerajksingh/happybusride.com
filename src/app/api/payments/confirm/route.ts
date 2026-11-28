@@ -5,6 +5,7 @@ import { getMobileSession } from "@/lib/mobile-auth";
 import { prisma } from "@/lib/prisma";
 import { confirmPayment } from "@/lib/payment";
 import { calculateCommission } from "@/lib/fare";
+import { releaseSeats } from "@/lib/seat-lock";
 
 const schema = z.object({
   bookingId: z.string().min(1),
@@ -23,6 +24,7 @@ export async function POST(req: Request) {
       where: { id: bookingId, userId: session.user.id },
       include: {
         payment: true,
+        seats: { select: { seatId: true } },
         trip: {
           include: {
             schedule: {
@@ -64,11 +66,6 @@ export async function POST(req: Request) {
         data: { status: "CONFIRMED" },
       });
 
-      // Release seat locks for this user on this trip
-      await tx.seatLock.deleteMany({
-        where: { tripId: booking.tripId, userId: session.user.id },
-      });
-
       // Record operator earning
       const operator = booking.trip.schedule.bus.operator;
       const gross = Number(booking.baseFare);
@@ -87,6 +84,10 @@ export async function POST(req: Request) {
         },
       });
     });
+
+    // Release this booking's seat locks now that it's confirmed. Done outside
+    // the transaction since the Redis path is a network call, not a DB write.
+    await releaseSeats(booking.tripId, booking.seats.map((s) => s.seatId), session.user.id);
 
     return NextResponse.json({ success: true, pnr: booking.pnr, bookingId });
   } catch (err) {

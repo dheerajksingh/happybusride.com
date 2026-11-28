@@ -24,9 +24,8 @@ const nextConfig: NextConfig = {
     // AI
     ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY || "",
 
-    // Redis (Upstash)
-    UPSTASH_REDIS_REST_URL:   process.env.UPSTASH_REDIS_REST_URL   || "",
-    UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN || "",
+    // Redis
+    REDIS_URL: process.env.REDIS_URL || "",
 
     // Google Maps
     GOOGLE_MAPS_API_KEY:             process.env.GOOGLE_MAPS_API_KEY             || "",

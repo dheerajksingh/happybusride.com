@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { calculateFare, calculateCommission } from "@/lib/fare";
 import { initiatePayment } from "@/lib/payment";
 import { resolveSegment, segmentFare, segmentsOverlap, bookingInterval } from "@/lib/segment";
+import { verifyLocksHeld } from "@/lib/seat-lock";
 
 const addonSchema = z.object({
   address: z.string().min(1),
@@ -61,16 +62,9 @@ export async function POST(req: Request) {
     if (!trip) return NextResponse.json({ error: "Trip not found" }, { status: 404 });
 
     // Verify seat locks belong to this user
-    const locks = await prisma.seatLock.findMany({
-      where: {
-        tripId: data.tripId,
-        seatId: { in: data.seatIds },
-        userId: session.user.id,
-        expiresAt: { gte: new Date() },
-      },
-    });
+    const locksHeld = await verifyLocksHeld(data.tripId, data.seatIds, session.user.id);
 
-    if (locks.length !== data.seatIds.length) {
+    if (!locksHeld) {
       return NextResponse.json({ error: "Seat reservation expired. Please select seats again." }, { status: 409 });
     }
 

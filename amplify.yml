@@ -33,8 +33,7 @@ frontend:
         # because Amplify filters NEXT_-prefixed vars.
         - echo "NEXT_PUBLIC_MSG91_WIDGET_ID=$MSG91_WIDGET_ID" >> .env.production.local
         - echo "NEXT_PUBLIC_MSG91_TOKEN_AUTH=$MSG91_TOKEN_AUTH" >> .env.production.local
-        - echo "UPSTASH_REDIS_REST_URL=$UPSTASH_REDIS_REST_URL" >> .env.production.local
-        - echo "UPSTASH_REDIS_REST_TOKEN=$UPSTASH_REDIS_REST_TOKEN" >> .env.production.local
+        - echo "REDIS_URL=$REDIS_URL" >> .env.production.local
         - echo "ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY" >> .env.production.local
         - echo "GOOGLE_MAPS_API_KEY=$GOOGLE_MAPS_API_KEY" >> .env.production.local
         # NEXT_PUBLIC_ vars are filtered by Amplify build environment.

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveSegment, segmentFare, segmentsOverlap, occupantInterval, bookingInterval } from "@/lib/segment";
-import { expireStalePendingBookings } from "@/lib/seat-lock";
+import { expireStalePendingBookings, listLockedSeats } from "@/lib/seat-lock";
 
 export async function GET(
   req: Request,
@@ -80,14 +80,8 @@ export async function GET(
       },
     });
 
-    await prisma.seatLock.deleteMany({
-      where: { tripId: trip.id, expiresAt: { lt: new Date() } },
-    });
-
-    const lockedSeats = await prisma.seatLock.findMany({
-      where: { tripId: trip.id, expiresAt: { gte: new Date() } },
-      select: { seatId: true, userId: true, expiresAt: true, boardingStopId: true, droppingStopId: true },
-    });
+    const allSeatIds = schedule.bus.seats.map((s) => s.id);
+    const locksBySeat = await listLockedSeats(trip.id, allSeatIds);
 
     // A seat is unavailable for THIS segment only if an occupant's segment overlaps it.
     const bookedIds = new Set<string>();
@@ -96,10 +90,12 @@ export async function GET(
       if (segmentsOverlap(seg.boardingOrder, seg.droppingOrder, iv.board, iv.drop)) bookedIds.add(b.seatId);
     }
     const lockedMap = new Map<string, { userId: string; expiresAt: Date }>();
-    for (const l of lockedSeats) {
-      const iv = occupantInterval(stops, l.boardingStopId, l.droppingStopId);
-      if (segmentsOverlap(seg.boardingOrder, seg.droppingOrder, iv.board, iv.drop) && !lockedMap.has(l.seatId)) {
-        lockedMap.set(l.seatId, { userId: l.userId, expiresAt: l.expiresAt });
+    for (const [seatId, locks] of locksBySeat) {
+      for (const l of locks) {
+        const iv = occupantInterval(stops, l.boardingStopId, l.droppingStopId);
+        if (segmentsOverlap(seg.boardingOrder, seg.droppingOrder, iv.board, iv.drop) && !lockedMap.has(seatId)) {
+          lockedMap.set(seatId, { userId: l.userId, expiresAt: l.expiresAt });
+        }
       }
     }
 
