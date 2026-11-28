@@ -40,8 +40,8 @@ Integration is committed but on hold — no MSG91 credentials yet. Falls back to
 ## Before claiming a feature is missing
 A prior audit or subagent report only covers the scope it was given — "not mentioned in that audit" is not the same as "doesn't exist." Check `docs/FEATURES.md` first, then grep the actual code (`src/app/api/`, `src/lib/`) before asserting something is absent or unimplemented. If you find something `docs/FEATURES.md` doesn't mention, update it.
 
-## Keep docs/FEATURES.md current when shipping a feature
-Whenever you (Claude) add, meaningfully change, or remove a feature/route — not a typo fix or formatting change — update `docs/FEATURES.md` in the same turn, two ways:
+## docs/FEATURES.md is updated manually, periodically — not automatically per change
+No hook or same-turn rule keeps this file in sync; it's reviewed and updated by hand on a periodic cadence (the user drives when). Don't treat every feature change as requiring an immediate edit here. When a review does happen (asked for explicitly, or Claude notices the doc has drifted enough to be misleading), update it two ways:
 - **Added**: add a bullet under the right section (feature + file path + anything notable, same style as the rest of the doc).
 - **Updated** (behavior changed, not just refactored): edit the existing bullet to match, and append a dated line under `## Changelog` describing what changed and why.
 - **Deleted**: remove the bullet, and append a dated `## Changelog` line naming what was removed.
