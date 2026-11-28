@@ -19,6 +19,17 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_input.file_path // \"\"'); case \"$f\" in src/app/api/*/route.ts|*/src/app/api/*/route.ts) : ;; *) exit 0 ;; esac; if [ -z \"$(git log -1 -- \"$f\" 2>/dev/null)\" ]; then echo 'Reminder: new API route created — likely a new feature. Update docs/FEATURES.md (inventory + Changelog) per CLAUDE.md.' 1>&2; exit 2; fi; old=$(git show HEAD:\"$f\" 2>/dev/null | grep -oE '\\b(GET|POST|PUT|PATCH|DELETE)\\b' | sort -u | tr '\\n' ','); new=$(grep -oE '\\b(GET|POST|PUT|PATCH|DELETE)\\b' \"$f\" 2>/dev/null | sort -u | tr '\\n' ','); if [ \"$old\" != \"$new\" ]; then echo 'Reminder: HTTP handlers changed in this route (added/removed GET/POST/etc) — update docs/FEATURES.md per CLAUDE.md.' 1>&2; exit 2; fi"
+          }
+        ]
+      }
     ]
   }
 }

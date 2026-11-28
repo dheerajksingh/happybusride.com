@@ -37,6 +37,16 @@ Integration is committed but on hold — no MSG91 credentials yet. Falls back to
 - Driver: `driver@demo.com` / `Demo1234!`
 - Admin: `admin@demo.com` / `Admin1234!`
 
+## Before claiming a feature is missing
+A prior audit or subagent report only covers the scope it was given — "not mentioned in that audit" is not the same as "doesn't exist." Check `docs/FEATURES.md` first, then grep the actual code (`src/app/api/`, `src/lib/`) before asserting something is absent or unimplemented. If you find something `docs/FEATURES.md` doesn't mention, update it.
+
+## Keep docs/FEATURES.md current when shipping a feature
+Whenever you (Claude) add, meaningfully change, or remove a feature/route — not a typo fix or formatting change — update `docs/FEATURES.md` in the same turn, two ways:
+- **Added**: add a bullet under the right section (feature + file path + anything notable, same style as the rest of the doc).
+- **Updated** (behavior changed, not just refactored): edit the existing bullet to match, and append a dated line under `## Changelog` describing what changed and why.
+- **Deleted**: remove the bullet, and append a dated `## Changelog` line naming what was removed.
+This is how the doc stays scannable for "what changed and when" instead of just "what exists now" — don't skip the changelog entry even if the inventory bullet itself seems like enough.
+
 ## Misc
 - Zod v4: use `err.issues[0].message`, not `err.errors[0].message`.
 - `Decimal` import in fare-related code: `import type { Prisma } from "@prisma/client"; type Decimal = Prisma.Decimal;`
