@@ -51,12 +51,6 @@ export async function PATCH(
   if (action === "LOADED")         timestamps.loadedAt   = now;
   if (action === "COLLECTED")      timestamps.releasedAt = now;
 
-  // Update the leg
-  const updatedLeg = await prisma.freightLeg.update({
-    where: { id: legId },
-    data: { status: action as any, ...timestamps },
-  });
-
   // Derive new booking status from all legs
   const allLegs = leg.booking.legs.map(l => (l.id === legId ? { ...l, status: action } : l));
   const finalLeg = allLegs.find(l => l.transferType === "FINAL");
@@ -72,45 +66,56 @@ export async function PATCH(
     newBookingStatus = "IN_TRANSIT";
   }
 
-  await prisma.freightBooking.update({
-    where: { id: leg.bookingId },
-    data: { status: newBookingStatus as any },
-  });
-
-  // Create AgentEarning when leg is completed (LOADED for interim, COLLECTED for final)
+  // Leg update, booking-status update, and the agent-earning credit must land
+  // together — a crash between them would otherwise leave the leg marked
+  // LOADED while the booking still shows CONFIRMED, or an earning silently lost.
   const isLegComplete = action === "LOADED" || action === "COLLECTED";
-  if (isLegComplete) {
-    const config = await prisma.agentChargeConfig.findFirst({ where: { isActive: true } });
-    if (config && leg.agentId) {
-      const freightCost = Number(leg.booking.freightCost);
-      let pct = 0;
-      let earningType: "FREIGHT_HANDLING_ORIGIN" | "FREIGHT_HANDLING_INTERIM" | "FREIGHT_HANDLING_FINAL" = "FREIGHT_HANDLING_INTERIM";
+  const updatedLeg = await prisma.$transaction(async (tx) => {
+    const updated = await tx.freightLeg.update({
+      where: { id: legId },
+      data: { status: action as any, ...timestamps },
+    });
 
-      if (leg.transferType === "ORIGIN")  { pct = Number(config.agentOriginPct);  earningType = "FREIGHT_HANDLING_ORIGIN"; }
-      if (leg.transferType === "INTERIM") { pct = Number(config.agentInterimPct); earningType = "FREIGHT_HANDLING_INTERIM"; }
-      if (leg.transferType === "FINAL")   {
-        pct = Number(config.agentFinalPct);
-        earningType = "FREIGHT_HANDLING_FINAL";
+    await tx.freightBooking.update({
+      where: { id: leg.bookingId },
+      data: { status: newBookingStatus as any },
+    });
+
+    if (isLegComplete) {
+      const config = await tx.agentChargeConfig.findFirst({ where: { isActive: true } });
+      if (config && leg.agentId) {
+        const freightCost = Number(leg.booking.freightCost);
+        let pct = 0;
+        let earningType: "FREIGHT_HANDLING_ORIGIN" | "FREIGHT_HANDLING_INTERIM" | "FREIGHT_HANDLING_FINAL" = "FREIGHT_HANDLING_INTERIM";
+
+        if (leg.transferType === "ORIGIN")  { pct = Number(config.agentOriginPct);  earningType = "FREIGHT_HANDLING_ORIGIN"; }
+        if (leg.transferType === "INTERIM") { pct = Number(config.agentInterimPct); earningType = "FREIGHT_HANDLING_INTERIM"; }
+        if (leg.transferType === "FINAL")   {
+          pct = Number(config.agentFinalPct);
+          earningType = "FREIGHT_HANDLING_FINAL";
+        }
+
+        // For FINAL, add holding charges if any
+        const holdingCharge = leg.transferType === "FINAL"
+          ? Number(leg.holdingDays) * Number(config.perDayHoldingRate)
+          : 0;
+
+        const amount = (freightCost * pct) / 100 + holdingCharge;
+
+        await tx.agentEarning.create({
+          data: {
+            agentId:   leg.agentId,
+            type:      earningType,
+            amount,
+            date:      now,
+            referenceId: leg.bookingId,
+          },
+        });
       }
-
-      // For FINAL, add holding charges if any
-      const holdingCharge = leg.transferType === "FINAL"
-        ? Number(leg.holdingDays) * Number(config.perDayHoldingRate)
-        : 0;
-
-      const amount = (freightCost * pct) / 100 + holdingCharge;
-
-      await prisma.agentEarning.create({
-        data: {
-          agentId:   leg.agentId,
-          type:      earningType,
-          amount,
-          date:      now,
-          referenceId: leg.bookingId,
-        },
-      });
     }
-  }
+
+    return updated;
+  });
 
   return NextResponse.json({ leg: updatedLeg, bookingStatus: newBookingStatus });
 }
