@@ -43,10 +43,17 @@ export class CiCdStack extends Stack {
         oidcProvider.openIdConnectProviderArn,
         {
           StringEquals: { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com" },
+          // deploy.yml sets `environment: dev`/`staging` at the job level,
+          // which changes GitHub's OIDC "sub" claim from the usual
+          // ref-based form (repo:OWNER/REPO:ref:refs/heads/BRANCH) to an
+          // environment-based one (repo:OWNER/REPO:environment:NAME) —
+          // trusting only the ref-based form here caused every real deploy
+          // to fail with "Not authorized to perform sts:AssumeRoleWithWebIdentity"
+          // even with a correct AWS_ACCOUNT_ID.
           StringLike: {
             "token.actions.githubusercontent.com:sub": [
-              `repo:${props.githubRepo}:ref:refs/heads/develop`,
-              `repo:${props.githubRepo}:ref:refs/heads/main`,
+              `repo:${props.githubRepo}:environment:dev`,
+              `repo:${props.githubRepo}:environment:staging`,
             ],
           },
         },
