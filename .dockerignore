@@ -1,0 +1,11 @@
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+infra
+*.md
+public/wireframes
+.DS_Store
+npm-debug.log*

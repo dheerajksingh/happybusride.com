@@ -25,6 +25,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Separate CDK project with its own tooling/build output — not part
+    // of the Next.js app this config is for.
+    "infra/**",
   ]),
 ]);
 

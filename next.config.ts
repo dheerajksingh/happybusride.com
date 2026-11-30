@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Standalone output traces the minimal set of files/deps needed to run
+  // the app and copies them into .next/standalone — required for the
+  // Docker image (ECS Fargate runs a container, not `next start` against
+  // the full repo).
+  output: "standalone",
   // Canonical host: auth cookies are host-only, so serving both www and apex
   // gives each its own session (login on one, still logged out / stale user
   // on the other). Redirect www → apex so only one cookie jar exists.
