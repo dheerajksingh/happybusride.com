@@ -28,6 +28,13 @@ const cicd = new CiCdStack(app, "HappyBusRide-CiCd", {
 
 const imageTag = (app.node.tryGetContext("imageTag") as string) ?? "latest";
 
+// Covers dev.happybusride.com + staging.happybusride.com. DNS-validated
+// against Squarespace-hosted DNS (not Route53), so requested and validated
+// out of band via the AWS CLI rather than CDK's DnsValidatedCertificate
+// (which assumes a Route53-managed zone it can write validation records
+// into directly).
+const certificateArn = "arn:aws:acm:ap-south-1:287221761321:certificate/47955e81-6842-4419-9924-4facac8d9359";
+
 new ServiceStack(app, "HappyBusRide-Service-dev", {
   env,
   envName: "dev",
@@ -41,6 +48,7 @@ new ServiceStack(app, "HappyBusRide-Service-dev", {
   redisEndpoint: data.redisEndpoint,
   redisPort: data.redisPort,
   redisDbIndex: 0,
+  certificateArn,
 });
 
 new ServiceStack(app, "HappyBusRide-Service-staging", {
@@ -56,6 +64,7 @@ new ServiceStack(app, "HappyBusRide-Service-staging", {
   redisEndpoint: data.redisEndpoint,
   redisPort: data.redisPort,
   redisDbIndex: 1,
+  certificateArn,
 });
 
 // Prod intentionally not defined here yet — per the "save on idle cost"

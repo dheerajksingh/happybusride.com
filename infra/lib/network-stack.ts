@@ -53,7 +53,8 @@ export class NetworkStack extends Stack {
     // a new LB-owned SG's ingress back into whatever SG the service passed
     // in, and that SG lives in this earlier-deployed stack). So the public
     // listener port needs its own explicit rule here.
-    this.appSecurityGroup.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(80), "Public HTTP to the ALB");
+    this.appSecurityGroup.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(80), "Public HTTP to the ALB (redirects to HTTPS)");
+    this.appSecurityGroup.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(443), "Public HTTPS to the ALB");
 
     this.bastionSecurityGroup = new ec2.SecurityGroup(this, "BastionSecurityGroup", {
       vpc: this.vpc,

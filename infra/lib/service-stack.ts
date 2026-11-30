@@ -4,6 +4,7 @@ import * as ec2 from "aws-cdk-lib/aws-ec2";
 import * as ecs from "aws-cdk-lib/aws-ecs";
 import * as ecsPatterns from "aws-cdk-lib/aws-ecs-patterns";
 import * as elbv2 from "aws-cdk-lib/aws-elasticloadbalancingv2";
+import * as acm from "aws-cdk-lib/aws-certificatemanager";
 import * as ecr from "aws-cdk-lib/aws-ecr";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as secretsmanager from "aws-cdk-lib/aws-secretsmanager";
@@ -25,6 +26,10 @@ export interface ServiceStackProps extends StackProps {
   redisEndpoint: string;
   redisPort: string;
   redisDbIndex: number;
+  /** ACM cert (DNS-validated against Squarespace-hosted DNS, not Route53 —
+   * requested and validated out of band) covering both dev.happybusride.com
+   * and staging.happybusride.com. Same cert reused by both ServiceStacks. */
+  certificateArn: string;
 }
 
 /**
@@ -60,7 +65,10 @@ export class ServiceStack extends Stack {
       redisEndpoint,
       redisPort,
       redisDbIndex,
+      certificateArn,
     } = props;
+
+    const certificate = acm.Certificate.fromCertificateArn(this, "Certificate", certificateArn);
 
     const cluster = new ecs.Cluster(this, "Cluster", {
       vpc,
@@ -130,6 +138,9 @@ export class ServiceStack extends Stack {
       memoryLimitMiB: 1024,
       desiredCount: 1,
       loadBalancer: alb,
+      certificate,
+      protocol: elbv2.ApplicationProtocol.HTTPS,
+      redirectHTTP: true,
       taskSubnets: { subnetType: ec2.SubnetType.PUBLIC },
       // No NAT gateway in this VPC (by design, for cost) — tasks need a
       // public IP of their own to reach Secrets Manager/ECR over the
