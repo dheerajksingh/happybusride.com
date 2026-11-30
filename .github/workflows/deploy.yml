@@ -54,4 +54,4 @@ jobs:
         working-directory: infra
         env:
           TAG: ${{ steps.env.outputs.name }}-${{ github.sha }}
-        run: npx cdk deploy "HappyBusRide-Service-${{ steps.env.outputs.name }}" --require-approval never -c imageTag="$TAG"
+        run: npx cdk deploy "HappyBusRide-Service-${{ steps.env.outputs.name }}" --require-approval never --exclusively -c imageTag="$TAG"
