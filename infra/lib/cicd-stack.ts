@@ -63,6 +63,36 @@ export class CiCdStack extends Stack {
 
     this.ecrRepo.grantPullPush(deployRole);
 
+    // Before touching CloudFormation at all, the CDK CLI checks the
+    // bootstrap stack's version via this SSM parameter using whatever
+    // credentials it's currently running as (i.e. this role itself, not
+    // anything it later assumes) — without this, every deploy fails at
+    // "BootstrapVersionSsmConfirmationFailed" before getting anywhere.
+    deployRole.addToPolicy(
+      new iam.PolicyStatement({
+        sid: "CdkBootstrapVersionCheck",
+        actions: ["ssm:GetParameter"],
+        resources: [`arn:aws:ssm:${this.region}:${this.account}:parameter/cdk-bootstrap/*`],
+      }),
+    );
+    // The CDK CLI's default synthesizer does the actual deploy work by
+    // assuming these bootstrap-created roles (deploy-role to run
+    // CloudFormation, file-publishing-role to upload the synthesized
+    // template to the bootstrap bucket, lookup-role for context lookups
+    // like availability zones) rather than acting with this role's own
+    // permissions directly — so this role mostly just needs to be allowed
+    // to assume them.
+    deployRole.addToPolicy(
+      new iam.PolicyStatement({
+        sid: "AssumeCdkBootstrapRoles",
+        actions: ["sts:AssumeRole"],
+        resources: [
+          `arn:aws:iam::${this.account}:role/cdk-hnb659fds-deploy-role-${this.account}-${this.region}`,
+          `arn:aws:iam::${this.account}:role/cdk-hnb659fds-file-publishing-role-${this.account}-${this.region}`,
+          `arn:aws:iam::${this.account}:role/cdk-hnb659fds-lookup-role-${this.account}-${this.region}`,
+        ],
+      }),
+    );
     deployRole.addToPolicy(
       new iam.PolicyStatement({
         sid: "CdkDeployServiceStacks",
