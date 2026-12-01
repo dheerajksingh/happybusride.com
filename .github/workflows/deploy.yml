@@ -41,6 +41,58 @@ jobs:
           docker build --platform linux/amd64 -t "$REGISTRY/$REPO:$TAG" -t "$REGISTRY/$REPO:latest" .
           docker push "$REGISTRY/$REPO:$TAG"
           docker push "$REGISTRY/$REPO:latest"
+          docker build --platform linux/amd64 --target migrator -t "$REGISTRY/$REPO:$TAG-migrate" .
+          docker push "$REGISTRY/$REPO:$TAG-migrate"
+
+      - name: Run DB migration
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          REPO: happybusride
+          TAG: ${{ steps.env.outputs.name }}-${{ github.sha }}
+          STACK: HappyBusRide-Service-${{ steps.env.outputs.name }}
+          FAMILY: happybusride-${{ steps.env.outputs.name }}-migrate
+        run: |
+          set -euo pipefail
+
+          CLUSTER=$(aws cloudformation describe-stacks --stack-name "$STACK" \
+            --query "Stacks[0].Outputs[?OutputKey=='ClusterName'].OutputValue" --output text)
+          SUBNETS=$(aws cloudformation describe-stacks --stack-name "$STACK" \
+            --query "Stacks[0].Outputs[?OutputKey=='PublicSubnetIds'].OutputValue" --output text)
+          SG=$(aws cloudformation describe-stacks --stack-name "$STACK" \
+            --query "Stacks[0].Outputs[?OutputKey=='AppSecurityGroupId'].OutputValue" --output text)
+
+          # CDK only owns this task definition's shape (see service-stack.ts)
+          # — stamp a fresh revision with the image just built/pushed above
+          # before running it, so the migration always runs against the
+          # exact code it's about to deploy.
+          aws ecs describe-task-definition --task-definition "$FAMILY" \
+            --query "taskDefinition" > task-def.json
+          jq --arg IMAGE "$REGISTRY/$REPO:$TAG-migrate" '
+            .containerDefinitions[0].image = $IMAGE
+            | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)
+          ' task-def.json > new-task-def.json
+
+          NEW_TASK_DEF_ARN=$(aws ecs register-task-definition --cli-input-json file://new-task-def.json \
+            --query "taskDefinition.taskDefinitionArn" --output text)
+
+          TASK_ARN=$(aws ecs run-task \
+            --cluster "$CLUSTER" \
+            --task-definition "$NEW_TASK_DEF_ARN" \
+            --launch-type FARGATE \
+            --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$SG],assignPublicIp=ENABLED}" \
+            --query "tasks[0].taskArn" --output text)
+
+          echo "Migration task: $TASK_ARN"
+          aws ecs wait tasks-stopped --cluster "$CLUSTER" --tasks "$TASK_ARN"
+
+          EXIT_CODE=$(aws ecs describe-tasks --cluster "$CLUSTER" --tasks "$TASK_ARN" \
+            --query "tasks[0].containers[0].exitCode" --output text)
+
+          if [ "$EXIT_CODE" != "0" ]; then
+            echo "Migration failed with exit code $EXIT_CODE — see CloudWatch log group /ecs/happybusride-${{ steps.env.outputs.name }} (stream prefix ${{ steps.env.outputs.name }}-migrate)"
+            exit 1
+          fi
+          echo "Migration succeeded."
 
       - uses: actions/setup-node@v4
         with:

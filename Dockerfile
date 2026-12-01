@@ -12,6 +12,19 @@ COPY . .
 RUN npx prisma generate
 RUN npm run build
 
+# Standalone output below never includes node_modules (Next's tracing only
+# pulls in what the server actually requires at runtime), so the prisma
+# CLI isn't there to run migrations — this stage reuses deps' full
+# node_modules (prisma is a devDependency, installed there) instead.
+# `migrate deploy` only reads prisma/migrations/*.sql, so no generated
+# client or build output is needed here.
+FROM node:22-alpine AS migrator
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY prisma ./prisma
+COPY prisma.config.ts package.json ./
+CMD ["npx", "prisma", "migrate", "deploy"]
+
 FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production

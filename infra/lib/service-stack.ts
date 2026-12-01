@@ -1,4 +1,4 @@
-import { Stack, StackProps, RemovalPolicy, Duration } from "aws-cdk-lib";
+import { Stack, StackProps, RemovalPolicy, Duration, CfnOutput } from "aws-cdk-lib";
 import { Construct } from "constructs";
 import * as ec2 from "aws-cdk-lib/aws-ec2";
 import * as ecs from "aws-cdk-lib/aws-ecs";
@@ -193,5 +193,38 @@ export class ServiceStack extends Stack {
     this.service.service
       .autoScaleTaskCount({ minCapacity: 1, maxCapacity: 2 })
       .scaleOnCpuUtilization("CpuScaling", { targetUtilizationPercent: 70 });
+
+    // One-off task definition the GitHub Actions workflow runs
+    // `prisma migrate deploy` against, before deploying a new service
+    // revision. CDK only owns this task definition's *shape* (roles, log
+    // config, secrets) — the workflow stamps a fresh revision with the
+    // just-built image tag via the AWS CLI each deploy (see deploy.yml)
+    // rather than going through `cdk deploy`, since a single `cdk deploy`
+    // of this stack updates the service's own task definition and kicks
+    // off its rolling deployment in the same CloudFormation changeset —
+    // there's no way to update just this resource and pause before that.
+    const migrationTaskDefinition = new ecs.FargateTaskDefinition(this, "MigrationTaskDefinition", {
+      family: `happybusride-${envName}-migrate`,
+      cpu: 512,
+      memoryLimitMiB: 1024,
+      executionRole,
+      taskRole,
+    });
+    migrationTaskDefinition.addContainer("migrate", {
+      image: ecs.ContainerImage.fromEcrRepository(ecrRepo, imageTag),
+      command: ["npx", "prisma", "migrate", "deploy"],
+      environment: { NODE_ENV: "production" },
+      secrets: {
+        DATABASE_URL: ecs.Secret.fromSecretsManager(appSecrets, "DATABASE_URL"),
+      },
+      logging: ecs.LogDrivers.awsLogs({ logGroup, streamPrefix: `${envName}-migrate` }),
+    });
+
+    new CfnOutput(this, "ClusterName", { value: cluster.clusterName });
+    new CfnOutput(this, "MigrationTaskFamily", { value: migrationTaskDefinition.family });
+    new CfnOutput(this, "PublicSubnetIds", {
+      value: vpc.publicSubnets.map((s) => s.subnetId).join(","),
+    });
+    new CfnOutput(this, "AppSecurityGroupId", { value: appSecurityGroup.securityGroupId });
   }
 }
