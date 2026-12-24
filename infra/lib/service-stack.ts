@@ -172,6 +172,12 @@ export class ServiceStack extends Stack {
           // its own URL from the request's Host header — no NEXTAUTH_URL
           // needed here, which conveniently sidesteps the circular
           // dependency of the service needing its own auto-generated URL.
+
+          // MSG91 creds don't exist yet (see CLAUDE.md), so this bypasses the
+          // real SMS send — see dispatchSMS() in src/lib/otp.ts. envName is
+          // only ever "dev" | "staging" here; revisit this line when a prod
+          // ServiceStack is added so it isn't carried over there.
+          OTP_DEV_CODE: "123456",
         },
         secrets: {
           DATABASE_URL: ecs.Secret.fromSecretsManager(appSecrets, "DATABASE_URL"),
