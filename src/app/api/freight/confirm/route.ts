@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { confirmPayment } from "@/lib/payment";
 import { recordEvent } from "@/lib/outbox";
 import { relayNow } from "@/lib/outbox-relay";
+import { releaseFreightCapacity } from "@/lib/freight-lock";
 
 const schema = z.object({
   bookingId: z.string().min(1),
@@ -27,7 +28,7 @@ export async function POST(req: Request) {
 
     const booking = await prisma.freightBooking.findUnique({
       where: { id: bookingId },
-      include: { payment: true },
+      include: { payment: true, legs: { select: { tripId: true } } },
     });
 
     if (!booking) return NextResponse.json({ error: "Booking not found" }, { status: 404 });
@@ -68,6 +69,13 @@ export async function POST(req: Request) {
         payload:     { bookingRef: booking.bookingRef },
       });
     });
+
+    // Release this shipment's capacity hold now that it's confirmed — its
+    // cargo counts as committed usage via getTripCapacity from here on, so
+    // the hold's job is done (same pattern as releaseSeats on payment
+    // confirm in /api/payments/confirm).
+    const tripIds = [...new Set(booking.legs.map((l) => l.tripId).filter((id): id is string => !!id))];
+    await releaseFreightCapacity(tripIds, booking.senderId);
 
     // Deliver the agent emails now. Never throws — the booking is already
     // confirmed, so email trouble must not fail the request.

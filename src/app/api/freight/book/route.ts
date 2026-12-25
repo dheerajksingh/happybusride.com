@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { initiatePayment } from "@/lib/payment";
+import { holdFreightCapacity, releaseFreightCapacity } from "@/lib/freight-lock";
 import { z } from "zod";
 
 const itemSchema = z.object({
@@ -50,9 +51,26 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  let heldTripIds: string[] | null = null;
+
   try {
     const body = await req.json();
     const data = schema.parse(body);
+
+    // Reserve this shipment's weight/volume against every trip its legs
+    // touch, before any booking row exists — the freight equivalent of
+    // locking seats. Must happen outside the transaction below since the
+    // Redis path is a network call, not a DB write (same reasoning as
+    // releaseSeats in /api/payments/confirm).
+    const tripIds = [...new Set(data.legs.map((l) => l.tripId))];
+    const totalKg = data.items.reduce((sum, i) => sum + i.weightKg, 0);
+    const totalCm3 = data.items.reduce((sum, i) => sum + i.lengthCm * i.breadthCm * i.heightCm, 0);
+
+    const hold = await holdFreightCapacity(tripIds, totalKg, totalCm3, session.user.id);
+    if (!hold.success) {
+      return NextResponse.json({ error: hold.message ?? "Freight space no longer available" }, { status: 409 });
+    }
+    heldTripIds = tripIds;
 
     const booking = await prisma.$transaction(async (tx) => {
       // The ORIGIN leg's handling agent is the approved agent in the origin city.
@@ -148,6 +166,9 @@ export async function POST(req: NextRequest) {
       { status: 201 }
     );
   } catch (err: any) {
+    // The booking row never got created (or never completed) — release the
+    // hold so this shipment's capacity doesn't sit reserved for nothing.
+    if (heldTripIds) await releaseFreightCapacity(heldTripIds, session.user.id).catch(() => {});
     if (err?.issues) return NextResponse.json({ error: err.issues[0].message }, { status: 400 });
     return NextResponse.json({ error: "Booking failed" }, { status: 500 });
   }

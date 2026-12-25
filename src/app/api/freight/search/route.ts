@@ -1,25 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getTripCapacity } from "@/lib/freight-capacity";
 
-const DEFAULT_CAPACITY_KG   = 500;
-const DEFAULT_CAPACITY_CM3  = 1_000_000;
 const MAX_LEGS = 5; // max route switches + 1
-
-// Total cargo volume (cm³) from a schedule's configured freight spaces
-// (Schedule.freightSpaces JSON: [{ label, lengthCm, widthCm, heightCm }]).
-// Falls back to the default when a schedule defines no spaces. Weight has no
-// per-schedule field, so it keeps DEFAULT_CAPACITY_KG.
-function spaceVolumeCm3(freightSpaces: unknown): number {
-  if (!Array.isArray(freightSpaces) || freightSpaces.length === 0) return DEFAULT_CAPACITY_CM3;
-  let total = 0;
-  for (const s of freightSpaces as Array<Record<string, unknown>>) {
-    const l = Number(s?.lengthCm) || 0;
-    const w = Number(s?.widthCm)  || 0;
-    const h = Number(s?.heightCm) || 0;
-    total += l * w * h;
-  }
-  return total > 0 ? total : DEFAULT_CAPACITY_CM3;
-}
 
 // ── Inline price calculator (no DB call — config passed in) ───
 
@@ -138,14 +121,6 @@ async function findFreightOptions(
     schedByRoute.get(s.routeId)!.push(s);
   }
 
-  // Per-trip cargo capacity derived from each schedule's configured freight
-  // spaces (volume) — used by availCap below instead of the flat default.
-  const capByTrip = new Map<string, { kg: number; cm3: number }>();
-  for (const s of schedules) {
-    const cm3 = spaceVolumeCm3(s.freightSpaces);
-    for (const t of s.trips) capByTrip.set(t.id, { kg: DEFAULT_CAPACITY_KG, cm3 });
-  }
-
   const agentByCity   = new Map(allAgents.map(a => [a.cityId, a]));
   const originPct     = Number(agentConfig?.agentOriginPct  ?? 5)  / 100;
   const interimPct    = Number(agentConfig?.agentInterimPct ?? 10) / 100;
@@ -177,39 +152,18 @@ async function findFreightOptions(
 
   if (!resolvedPaths.length) return [];
 
-  // Batch capacity query — one query for all tripIds
+  // Batch capacity query — one query for all tripIds. Shared with
+  // freight-lock.ts's hold check, so "available" here always means the same
+  // thing it means when a booking actually tries to reserve the space.
   const allTripIds = [...new Set(resolvedPaths.flatMap(p => p.map(r => r.trip.id)))];
-  const usedLegs = await prisma.freightLeg.findMany({
-    where: {
-      tripId: { in: allTripIds },
-      booking: { status: { in: ["CONFIRMED", "IN_TRANSIT", "AT_AGENT", "AT_DESTINATION"] } },
-    },
-    include: { booking: { include: { items: true } } },
-  });
-
-  const usedByTrip = new Map<string, { kg: number; cm3: number }>();
-  // A booking can have multiple legs on the same trip (e.g. an ORIGIN + FINAL
-  // pair on a direct shipment), so count each booking's cargo once per trip.
-  const counted = new Set<string>();
-  for (const leg of usedLegs) {
-    if (!leg.tripId) continue;
-    const key = `${leg.tripId}|${leg.bookingId}`;
-    if (counted.has(key)) continue;
-    counted.add(key);
-    const cur = usedByTrip.get(leg.tripId) ?? { kg: 0, cm3: 0 };
-    for (const item of leg.booking.items) {
-      cur.kg   += Number(item.weightKg);
-      cur.cm3  += item.lengthCm * item.breadthCm * item.heightCm;
-    }
-    usedByTrip.set(leg.tripId, cur);
-  }
+  const capacity = await getTripCapacity(allTripIds);
 
   const availCap = (tripId: string) => {
-    const used = usedByTrip.get(tripId) ?? { kg: 0, cm3: 0 };
-    const cap  = capByTrip.get(tripId) ?? { kg: DEFAULT_CAPACITY_KG, cm3: DEFAULT_CAPACITY_CM3 };
+    const c = capacity.get(tripId);
+    if (!c) return { kg: 0, cm3: 0 };
     return {
-      kg:  Math.max(0, cap.kg  - used.kg),
-      cm3: Math.max(0, cap.cm3 - used.cm3),
+      kg:  Math.max(0, c.capKg  - c.usedKg),
+      cm3: Math.max(0, c.capCm3 - c.usedCm3),
     };
   };
 

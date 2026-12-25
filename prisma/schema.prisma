@@ -606,6 +606,7 @@ model Trip {
   bookings     Booking[]
   seatLocks    SeatLock[]
   freightLegs  FreightLeg[]
+  freightLocks FreightLock[]
 
   @@unique([scheduleId, travelDate])
   @@index([travelDate, status])
@@ -1243,6 +1244,24 @@ model FreightItem {
   heightCm    Int
 
   @@map("freight_items")
+}
+
+// Pre-payment hold on a trip's remaining freight capacity — the freight
+// equivalent of SeatLock. Only used as the Postgres fallback when
+// REDIS_URL isn't configured; see src/lib/freight-lock.ts.
+model FreightLock {
+  id        String   @id @default(cuid())
+  tripId    String
+  trip      Trip     @relation(fields: [tripId], references: [id])
+  holderId  String
+  weightKg  Decimal  @db.Decimal(10, 2)
+  volumeCm3 Int
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([tripId])
+  @@index([expiresAt])
+  @@map("freight_locks")
 }
 
 model FreightLeg {
