@@ -134,8 +134,10 @@ export class ServiceStack extends Stack {
     this.service = new ecsPatterns.ApplicationLoadBalancedFargateService(this, "Service", {
       cluster,
       serviceName: `happybusride-${envName}-v2`,
-      cpu: 512,
-      memoryLimitMiB: 1024,
+      // Smallest Fargate tier — low-traffic feature-check box, not a
+      // load-bearing service.
+      cpu: 256,
+      memoryLimitMiB: 512,
       desiredCount: 1,
       loadBalancer: alb,
       certificate,
@@ -197,7 +199,7 @@ export class ServiceStack extends Stack {
     });
 
     this.service.service
-      .autoScaleTaskCount({ minCapacity: 1, maxCapacity: 2 })
+      .autoScaleTaskCount({ minCapacity: 1, maxCapacity: 1 })
       .scaleOnCpuUtilization("CpuScaling", { targetUtilizationPercent: 70 });
 
     // One-off task definition the GitHub Actions workflow runs
