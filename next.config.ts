@@ -19,38 +19,16 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  env: {
-    // Auth
-    DATABASE_URL:    process.env.DATABASE_URL    || "",
-    AUTH_SECRET:     process.env.AUTH_SECRET     || "",
-    AUTH_TRUST_HOST: "1",
-    NEXTAUTH_URL:    process.env.NEXTAUTH_URL    || "",
-
-    // AI
-    ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY || "",
-
-    // Redis
-    REDIS_URL: process.env.REDIS_URL || "",
-
-    // Google Maps
-    GOOGLE_MAPS_API_KEY:             process.env.GOOGLE_MAPS_API_KEY             || "",
-    NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
-
-    // AWS (S3 + SES) — region, bucket, and sender are non-secret config.
-    // Credentials intentionally NOT here — supplied via IAM role on the compute.
-    AWS_BUCKET_NAME: process.env.AWS_BUCKET_NAME || "happybusride-s3",
-    AWS_REGION:      process.env.AWS_REGION      || "us-east-2",
-    SES_FROM_EMAIL:  process.env.SES_FROM_EMAIL  || "notification@happybusride.com",
-
-    // SMS / OTP
-    MSG91_API_KEY:     process.env.MSG91_API_KEY     || "",
-    MSG91_TEMPLATE_ID: process.env.MSG91_TEMPLATE_ID || "",
-    MSG91_SENDER_ID:   process.env.MSG91_SENDER_ID   || "",
-    OTP_DEV_CODE:      process.env.OTP_DEV_CODE      || "",
-
-    // File uploads
-    UPLOAD_DIR: process.env.UPLOAD_DIR || "",
-  },
+  // No custom `env` block here: that config key bakes process.env.X in at
+  // `next build` time, not container start — fine for values the Docker
+  // build actually has (none, here), actively wrong for anything ECS
+  // injects at runtime (every server-only var above used to live here and
+  // silently ignored its real runtime value). Server code just reads
+  // process.env.X directly instead, which works correctly for both `next
+  // dev` locally and the deployed container. NEXT_PUBLIC_-prefixed vars
+  // still need to be present at `docker build` time to reach the browser
+  // bundle — that's a real, separate gap (not something this key fixes or
+  // fixed), tracked as its own follow-up.
 };
 
 export default nextConfig;
