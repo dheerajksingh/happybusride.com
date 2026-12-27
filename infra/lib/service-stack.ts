@@ -189,6 +189,11 @@ export class ServiceStack extends Stack {
           // The JSON key must exist in this env's own app-secrets entry before
           // the task can start — see infra/README.md for how to add it.
           ANTHROPIC_API_KEY: ecs.Secret.fromSecretsManager(appSecrets, "ANTHROPIC_API_KEY"),
+          // Server-side geocoding/distance calls (corporate routes, charter
+          // distance, operator route distance) — separate from the
+          // NEXT_PUBLIC_ key, which is a build-time-only concern handled in
+          // the Dockerfile instead.
+          GOOGLE_MAPS_API_KEY: ecs.Secret.fromSecretsManager(appSecrets, "GOOGLE_MAPS_API_KEY"),
         },
         logDriver: ecs.LogDrivers.awsLogs({ logGroup, streamPrefix: envName }),
       },
