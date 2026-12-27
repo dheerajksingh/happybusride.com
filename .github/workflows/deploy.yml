@@ -38,7 +38,9 @@ jobs:
           REPO: happybusride
           TAG: ${{ steps.env.outputs.name }}-${{ github.sha }}
         run: |
-          docker build --platform linux/amd64 -t "$REGISTRY/$REPO:$TAG" -t "$REGISTRY/$REPO:latest" .
+          docker build --platform linux/amd64 \
+            --build-arg NEXT_PUBLIC_GOOGLE_MAPS_API_KEY="${{ secrets.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY }}" \
+            -t "$REGISTRY/$REPO:$TAG" -t "$REGISTRY/$REPO:latest" .
           docker push "$REGISTRY/$REPO:$TAG"
           docker push "$REGISTRY/$REPO:latest"
           docker build --platform linux/amd64 --target migrator -t "$REGISTRY/$REPO:$TAG-migrate" .

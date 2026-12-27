@@ -10,6 +10,12 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npx prisma generate
+# NEXT_PUBLIC_ vars are inlined into the static browser bundle at build
+# time — there's no runtime left to read them from once the image exists,
+# so (unlike every server-only var) this one genuinely has to be supplied
+# here, not via ECS's container environment.
+ARG NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
+ENV NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=$NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
 RUN npm run build
 
 # Standalone output below never includes node_modules (Next's tracing only

@@ -185,6 +185,10 @@ export class ServiceStack extends Stack {
           DATABASE_URL: ecs.Secret.fromSecretsManager(appSecrets, "DATABASE_URL"),
           REDIS_URL: ecs.Secret.fromSecretsManager(appSecrets, "REDIS_URL"),
           AUTH_SECRET: ecs.Secret.fromSecretsManager(appSecrets, "AUTH_SECRET"),
+          // Used by the admin pricing-rule generators (src/app/api/admin/pricing/*/generate).
+          // The JSON key must exist in this env's own app-secrets entry before
+          // the task can start — see infra/README.md for how to add it.
+          ANTHROPIC_API_KEY: ecs.Secret.fromSecretsManager(appSecrets, "ANTHROPIC_API_KEY"),
         },
         logDriver: ecs.LogDrivers.awsLogs({ logGroup, streamPrefix: envName }),
       },
